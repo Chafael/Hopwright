@@ -12,14 +12,18 @@ const puntos = [...cypher.matchAll(/\{id(?:Ciudad)?: '([^']+)', nombre: '([^']+)
   latitud: Number(m[3]),
   longitud: Number(m[4]),
 }));
-const tramos = [...cypher.matchAll(/\{a: '([^']+)', b: '([^']+)', km:/g)].map((m) => ({
-  desde: m[1], hasta: m[2], tipo: "CARRETERA" as const, tipoVia: null, abierto: true, distanciaKm: 0, tiempoMin: 0, costoCaseta: 0,
+const tramos = [...cypher.matchAll(/\{a: '([^']+)', b: '([^']+)', km: ([\d.]+), min: (\d+)/g)].map((m) => ({
+  desde: m[1], hasta: m[2], tipo: "CARRETERA" as const, tipoVia: null, abierto: true, distanciaKm: Number(m[3]), tiempoMin: Number(m[4]), costoCaseta: 0,
 }));
 const mapa = { puntos, tramos, incidentes: [], vehiculos: [] };
 
 describe("sugerirPar", () => {
   it("para la caseta de Chiapa de Corzo propone San Cristóbal y Tuxtla, una de cada lado", () => {
     expect(new Set(sugerirPar(mapa, "INT-CHC"))).toEqual(new Set(["07078", "07101"]));
+  });
+
+  it("si se cierra Suchiapa propone de Villaflores a Tuxtla, el viaje que normalmente pasa por ahí", () => {
+    expect(sugerirPar(mapa, "07086")).toEqual(["07108", "07101"]);
   });
 
   it("nunca propone el mismo punto del incidente", () => {
