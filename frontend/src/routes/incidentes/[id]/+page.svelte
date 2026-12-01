@@ -115,6 +115,7 @@
       const r = await api.cerrarIncidente(id, motivo.trim() ? { motivoCierre: motivo.trim() } : {});
       incidente = r.incidente;
       pendiente = r.status === 202;
+      vista = null; // cerrado, ya no hay ruta que comparar ni envíos afectados
       mapaRed = await recargarRed();
     } catch (e) {
       error = (e as Error).message;
