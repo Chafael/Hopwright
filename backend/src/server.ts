@@ -30,7 +30,12 @@ export async function construirApp(): Promise<FastifyInstance> {
   });
 
   // La interfaz web corre en otro puerto, así que el navegador necesita permiso (CORS)
-  await app.register(cors, { origin: env.corsOrigin === "*" ? true : env.corsOrigin.split(",") });
+  // @fastify/cors solo permite GET, HEAD y POST si no se le dice otra cosa; la interfaz también usa
+  // PATCH (mover vehículo, cerrar incidente), PUT y DELETE, y sin esto el navegador las bloquea.
+  await app.register(cors, {
+    origin: env.corsOrigin === "*" ? true : env.corsOrigin.split(","),
+    methods: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+  });
 
   await registrarSwagger(app);
   await registrarAuth(app);
