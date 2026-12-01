@@ -34,7 +34,14 @@ const respuestaRuta = {
   },
 } as const;
 
-type ConsultaRuta = { origen: string; destino: string; criterio?: Criterio; evitarTerraceria?: boolean; tiempoMaxMin?: number };
+type ConsultaRuta = {
+  origen: string;
+  destino: string;
+  criterio?: Criterio;
+  evitarTerraceria?: boolean;
+  tiempoMaxMin?: number;
+  ignorarIncidente?: string;
+};
 type ConsultaCamionTren = { origen: string; destino: string; pesoKg: number };
 
 export async function rutasRutas(app: FastifyInstance): Promise<void> {
@@ -55,6 +62,11 @@ export async function rutasRutas(app: FastifyInstance): Promise<void> {
             criterio: { type: "string", enum: ["tiempo", "distancia", "costo"], default: "tiempo" },
             evitarTerraceria: { type: "boolean", default: false, description: "Para cargas peligrosas" },
             tiempoMaxMin: { type: "integer", minimum: 1, description: "Para cargas refrigeradas" },
+            ignorarIncidente: {
+              type: "string",
+              pattern: "^INC-[0-9]{4,}$",
+              description: "Calcula la ruta como si ese incidente no existiera, para comparar contra el desvío",
+            },
           },
         },
         response: { 200: respuestaRuta, ...respuestasError(400, 404, 503) },
@@ -67,6 +79,7 @@ export async function rutasRutas(app: FastifyInstance): Promise<void> {
         criterio: req.query.criterio ?? "tiempo",
         evitarTerraceria: req.query.evitarTerraceria ?? false,
         tiempoMaxMin: req.query.tiempoMaxMin ?? null,
+        ignorarIncidentes: req.query.ignorarIncidente ? [req.query.ignorarIncidente] : [],
       }),
   );
 

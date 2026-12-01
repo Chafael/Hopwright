@@ -342,7 +342,7 @@ Propósito: la mejor ruta entre dos ciudades por tiempo, distancia o costo, resp
 
 Bases: Neo4j (`apoc.algo.dijkstra` sobre `CARRETERA`; descarta tramos cerrados, terracería si se pide y puntos con un incidente activo de gravedad Alta).
 
-Entrada: `GET /rutas` con `origen` y `destino` (claves INEGI de 5 dígitos, distintas, que existan en la red), `criterio` (`tiempo` por defecto, `distancia` o `costo`), `evitarTerraceria` (booleano) y `tiempoMaxMin` (entero, mínimo 1).
+Entrada: `GET /rutas` con `origen` y `destino` (claves INEGI de 5 dígitos, distintas, que existan en la red), `criterio` (`tiempo` por defecto, `distancia` o `costo`), `evitarTerraceria` (booleano) y `tiempoMaxMin` (entero, mínimo 1) e `ignorarIncidente` (`INC-####`, opcional), que calcula la ruta como si ese incidente no existiera para compararla contra el desvío.
 
 Salida: 200 con `encontrada`, `ruta` (puntos en orden), `tramos`, `minutos`, `kilometros`, `costoCasetas` y `avisos`. Si ninguna ruta cumple, `encontrada: false` con el `motivo`.
 

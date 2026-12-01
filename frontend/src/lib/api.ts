@@ -251,7 +251,8 @@ export const api = {
   mapa: () => get<Mapa>("/red/mapa"),
   ciudadesAisladas: (punto: string, destino?: string) => get<CiudadesAisladas>(`/red/ciudades-aisladas${consulta({ punto, destino })}`),
 
-  ruta: (p: { origen: string; destino: string; criterio: Criterio; evitarTerraceria: boolean; tiempoMaxMin?: number | null }) =>
+  // ignorarIncidente: la ruta como si ese incidente no existiera, para comparar contra el desvío
+  ruta: (p: { origen: string; destino: string; criterio: Criterio; evitarTerraceria: boolean; tiempoMaxMin?: number | null; ignorarIncidente?: string }) =>
     get<Ruta>(`/rutas${consulta(p)}`),
   exploracion: (p: { origen: string; destino: string; criterio: Criterio; evitarTerraceria: boolean; tiempoMaxMin?: number | null; algoritmo: Algoritmo }) =>
     get<Exploracion>(`/rutas/exploracion${consulta(p)}`),

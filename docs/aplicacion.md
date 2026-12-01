@@ -13,7 +13,7 @@ El menú lateral tiene seis pantallas, más la de inicio de sesión. Sin sesión
 | Planear ruta | Ruta entre dos ciudades por tiempo, distancia o costo, con restricciones de carga, y la animación paso a paso de Dijkstra sobre el mapa | despachador |
 | Camión o tren | Compara ir todo por carretera contra combinar camión y tren, en tiempo y en costo | despachador |
 | Mapa y cierres | La red completa, ciudades que se quedan sin camino si se cierra un punto y la ubicación de cada vehículo, que se puede mover | los dos |
-| Incidentes | Lista de activos, de todos o de los pendientes de sincronizar; alta, cierre, evidencias y envíos afectados con su desvío | despachador |
+| Incidentes | Lista de activos, de todos o de los pendientes de sincronizar; alta, cierre, evidencias, envíos afectados con su desvío, y cómo cambia una ruta que pasa por el punto, con la animación de la búsqueda | despachador |
 | Sincronizar | Reconciliación de las copias entre bases, con el resumen de lo revisado y lo corregido | administrador |
 
 En el menú se ve todo el tiempo el estado de las tres bases. La interfaz consulta `GET /health` cada 20 segundos y marca como "No responde" la que esté caída.
@@ -33,6 +33,8 @@ Hay tres pantallas que muestran información de varias bases en una sola vista.
 Ruta de un envío (detalle del envío). Junta las tres bases: origen, destino, peso y vehículos candidatos de PostgreSQL; las restricciones del manifiesto de MongoDB; la ruta y el vehículo más cercano de Neo4j. La pantalla muestra debajo de la ruta qué aportó cada base, con el campo `fuentes` de la respuesta. Es el flujo de la sección 8.1 de la guía; está explicado paso a paso en [arquitectura.md](arquitectura.md), sección 7.
 
 Envíos afectados (detalle de un incidente). El incidente sale de MongoDB, los envíos en camino y su vehículo de PostgreSQL, y la ruta con y sin el punto bloqueado de Neo4j. La pantalla lista cada envío afectado con sus minutos extra y dibuja el desvío en el mapa.
+
+Cómo cambia una ruta (detalle de un incidente). Al abrir un incidente activo, la pantalla propone dos ciudades a cada lado del punto y pide la ruta dos veces: con el incidente y como si no existiera (`ignorarIncidente`). Si el incidente es de gravedad Alta, la ruta rodea el punto y el mapa anima la búsqueda de Dijkstra hasta el desvío, con la ruta original punteada en rojo y la diferencia en minutos y kilómetros. Si es Baja o Media, la ruta sigue pasando por el punto y la pantalla lo avisa. La salida y la llegada se pueden cambiar.
 
 Ubicación de vehículos (mapa y cierres). Mover un vehículo lee su tipo en PostgreSQL para validar que un tren solo quede en una estación, y escribe la ubicación en Neo4j.
 

@@ -49,6 +49,7 @@ export async function calcularRuta(params: {
   criterio: Criterio;
   evitarTerraceria?: boolean;
   tiempoMaxMin?: number | null;
+  ignorarIncidentes?: string[]; // para comparar contra la ruta que habría sin ese incidente
 }): Promise<ResultadoRuta> {
   if (params.origen === params.destino) throw new DatosInvalidos("El origen y el destino deben ser ciudades distintas");
   await exigirCiudad(params.origen, "origen");
@@ -61,6 +62,7 @@ export async function calcularRuta(params: {
     evitarTerraceria: params.evitarTerraceria ?? false,
     tiempoMaxMin: params.tiempoMaxMin ?? null,
     candidatas: env.rutas.candidatas,
+    ignorarIncidentes: params.ignorarIncidentes ?? [],
   });
 
   if (!ruta) {

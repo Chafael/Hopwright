@@ -6309,6 +6309,16 @@
             "name": "tiempoMaxMin",
             "required": false,
             "description": "Para cargas refrigeradas"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^INC-[0-9]{4,}$"
+            },
+            "in": "query",
+            "name": "ignorarIncidente",
+            "required": false,
+            "description": "Calcula la ruta como si ese incidente no existiera, para comparar contra el desvío"
           }
         ],
         "responses": {

@@ -1,15 +1,20 @@
 <script lang="ts">
   import { Button, Input, Textarea } from "flowbite-svelte";
-  import { ArrowLeft, Camera, CircleCheck, Clock, MessageSquare, PackageSearch, RefreshCw, Truck } from "@lucide/svelte";
+  import { ArrowLeft, Camera, CircleCheck, Clock, MessageSquare, PackageSearch, RefreshCw, RotateCcw, Route, Truck } from "@lucide/svelte";
   import { page } from "$app/state";
+  import { untrack } from "svelte";
   import MapaRed from "$lib/MapaRed.svelte";
   import VistaMapa from "$lib/ui/VistaMapa.svelte";
   import Aviso from "$lib/ui/Aviso.svelte";
+  import Busqueda from "$lib/ui/Busqueda.svelte";
+  import SalidaLlegada from "$lib/ui/SalidaLlegada.svelte";
+  import { Reproductor } from "$lib/reproductor.svelte";
+  import { sugerirPar } from "$lib/sugerirPar";
   import Gravedad from "$lib/Gravedad.svelte";
   import { camposPorTipo, valorLegible } from "$lib/camposIncidente";
   import { iconoTipo, significadoGravedad } from "$lib/iconosIncidente";
-  import { api, duracion, fecha, km, type EnviosAfectados, type Incidente, type Mapa } from "$lib/api";
-  import { cargarRed, nombreDe, recargarRed } from "$lib/red.svelte";
+  import { api, duracion, fecha, km, type EnviosAfectados, type Exploracion, type Incidente, type Mapa, type Ruta } from "$lib/api";
+  import { cargarRed, nombreDe, opciones, recargarRed } from "$lib/red.svelte";
 
   // Un incidente: su reporte (MongoDB), a qué envíos afecta (C5), cerrarlo y agregar evidencias
   const id = $derived(page.params.id ?? "");
@@ -31,6 +36,21 @@
   let buscandoAfectados = $state(false);
   let seleccionado = $state(0);
 
+  // Qué muestra el mapa: la prueba de ruta (con su animación) o el desvío de un envío afectado
+  let vista = $state<"prueba" | "envio" | null>(null);
+
+  // Prueba de ruta: la mejor ruta entre dos ciudades con el incidente y sin él
+  let origenP = $state("");
+  let destinoP = $state("");
+  let rutaAhora = $state<Ruta>();
+  let rutaSin = $state<Ruta>();
+  let exploracionP = $state<Exploracion | null>(null);
+  let progresoP = $state({ explorados: 0, terminado: false });
+  let calculandoP = $state(false);
+  let errorPrueba = $state("");
+  let sugerido = $state("");
+  const reproductor = new Reproductor();
+
   $effect(() => {
     const actual = id;
     incidente = undefined;
@@ -41,6 +61,52 @@
   $effect(() => {
     cargarRed().then((m) => (mapaRed = m)).catch(() => undefined);
   });
+
+  const ciudades = $derived(mapaRed ? opciones(mapaRed.puntos, ["Ciudad"]) : []);
+  const totalLugares = $derived(mapaRed ? mapaRed.puntos.filter((p) => p.tipo !== "Estacion").length : 0);
+
+  // Al abrir un incidente activo se propone una salida y una llegada a cada lado del punto y se busca la ruta,
+  // así se ve de inmediato cómo la afecta (también justo después de reportarlo)
+  $effect(() => {
+    if (!incidente?.activo || !mapaRed || sugerido === incidente.idIncidente) return;
+    sugerido = incidente.idIncidente;
+    const par = sugerirPar(mapaRed, incidente.idPunto);
+    if (!par) return;
+    [origenP, destinoP] = par;
+    untrack(() => probarRuta());
+  });
+
+  async function probarRuta(evento?: SubmitEvent) {
+    evento?.preventDefault();
+    if (!origenP || !destinoP || origenP === destinoP) return;
+    errorPrueba = "";
+    calculandoP = true;
+    const consulta = { origen: origenP, destino: destinoP, criterio: "tiempo" as const, evitarTerraceria: false };
+    // La ruta de ahora, la de antes del incidente y la búsqueda paso a paso, juntas
+    const [ahora, sin, exp] = await Promise.allSettled([
+      api.ruta(consulta),
+      api.ruta({ ...consulta, ignorarIncidente: id }),
+      api.exploracion({ ...consulta, algoritmo: "dijkstra" }),
+    ]);
+    calculandoP = false;
+    if (ahora.status === "rejected") {
+      errorPrueba = (ahora.reason as Error).message;
+      rutaAhora = undefined;
+      return;
+    }
+    rutaAhora = ahora.value;
+    rutaSin = sin.status === "fulfilled" ? sin.value : undefined;
+    exploracionP = exp.status === "fulfilled" ? exp.value : null;
+    progresoP = { explorados: 0, terminado: !exploracionP };
+    vista = "prueba";
+  }
+
+  // Cómo quedó la ruta respecto a la que habría sin el incidente
+  const idsAhora = $derived(rutaAhora?.encontrada ? rutaAhora.ruta.map((p) => p.idPunto) : []);
+  const idsSin = $derived(rutaSin?.encontrada ? rutaSin.ruta.map((p) => p.idPunto) : []);
+  const mismaRuta = $derived(idsAhora.join() === idsSin.join());
+  const pasaPorElPunto = $derived(!!incidente && idsAhora.includes(incidente.idPunto));
+  const pasabaPorElPunto = $derived(!!incidente && idsSin.includes(incidente.idPunto));
 
   async function cerrar(evento: SubmitEvent) {
     evento.preventDefault();
@@ -77,6 +143,7 @@
     try {
       afectados = await api.enviosAfectados(id);
       seleccionado = 0;
+      vista = "envio";
     } catch (e) {
       error = (e as Error).message;
     } finally {
@@ -100,9 +167,12 @@
         mapa={mapaRed}
         margen={420}
         cerrado={incidente?.activo && incidente.gravedad === "Alta" ? incidente.idPunto : null}
-        ruta={rutaDesvio}
-        rutaSecundaria={rutaOriginal}
+        ruta={vista === "prueba" ? idsAhora : rutaDesvio}
+        rutaSecundaria={vista === "prueba" ? (mismaRuta ? [] : idsSin) : rutaOriginal}
         colorSecundaria="#c8102e"
+        exploracion={vista === "prueba" ? exploracionP : null}
+        {reproductor}
+        alAvanzar={(e) => (progresoP = e)}
       />
     {:else}
       <div class="grid h-full place-items-center bg-[#e4e8e2] font-semibold">Cargando el mapa…</div>
@@ -110,7 +180,17 @@
   {/snippet}
 
   {#snippet encima()}
-    {#if envioVisto}
+    {#if vista === "prueba" && exploracionP}
+      <Busqueda
+        exploracion={exploracionP}
+        progreso={progresoP}
+        {reproductor}
+        total={totalLugares}
+        distancia={rutaAhora?.encontrada ? km(rutaAhora.kilometros) : "Sin ruta"}
+        tiempo={rutaAhora?.encontrada ? duracion(rutaAhora.minutos) : "Sin ruta"}
+        leyendaExtra={!mismaRuta && idsSin.length ? { color: "#c8102e", texto: "Ruta sin el incidente", punteada: true } : undefined}
+      />
+    {:else if vista === "envio" && envioVisto}
       <div class="absolute right-14 bottom-6 z-10 space-y-1 rounded-xl bg-white/95 px-3 py-2 text-xs font-bold shadow-lg">
         <p><span class="mr-2 inline-block w-6 border-t-4 border-dashed border-restrictivo align-middle"></span>Ruta que llevaba {envioVisto.idEnvio}</p>
         <p><span class="mr-2 inline-block h-1.5 w-6 rounded bg-senal-500 align-middle"></span>Desvío para rodear el incidente</p>
@@ -173,7 +253,62 @@
     </dl>
 
     {#if incidente.activo}
-      <section class="mt-5 rounded-xl border-2 border-senal-500 p-4" aria-labelledby="afectados">
+      <section class="mt-5 rounded-xl border-2 border-senal-500 p-4" aria-labelledby="prueba-ruta">
+        <h2 id="prueba-ruta" class="flex items-center gap-2 text-lg font-extrabold"><Route class="h-5 w-5 text-senal-600" />¿Cómo cambia una ruta?</h2>
+        <p class="mt-1 text-sm font-semibold">
+          {#if incidente.gravedad === "Alta"}
+            Este incidente cierra el paso: la ruta más rápida busca otro camino aunque tarde más.
+          {:else}
+            Este incidente no cierra el paso (gravedad {incidente.gravedad}): la ruta puede seguir pasando por aquí y te avisa.
+          {/if}
+        </p>
+        <form class="mt-3 space-y-3" onsubmit={probarRuta}>
+          <SalidaLlegada bind:origen={origenP} bind:destino={destinoP} {ciudades} deshabilitado={!mapaRed} />
+          <Button type="submit" class="w-full gap-2" disabled={!mapaRed || calculandoP || !origenP || !destinoP || origenP === destinoP}>
+            <Route class="h-4 w-4" />{calculandoP ? "Buscando…" : "Ver la ruta"}
+          </Button>
+        </form>
+        {#if errorPrueba}<div class="mt-3"><Aviso tono="rojo">{errorPrueba}</Aviso></div>{/if}
+
+        {#if rutaAhora}
+          <div class="mt-3 space-y-2" aria-live="polite">
+            {#if !rutaAhora.encontrada}
+              <Aviso tono="rojo">
+                <p class="font-bold">Con el incidente no hay otro camino entre estas dos ciudades.</p>
+                {#if rutaSin?.encontrada}<p>Sin él, la ruta tardaba {duracion(rutaSin.minutos)}.</p>{/if}
+              </Aviso>
+            {:else}
+              <div class="grid grid-cols-2 gap-2">
+                <div class="rounded-xl bg-senal-50 px-3 py-2">
+                  <p class="text-xs font-semibold">Ahora</p>
+                  <p class="cifra text-lg leading-tight font-extrabold">{duracion(rutaAhora.minutos)}</p>
+                  <p class="cifra text-xs font-semibold">{km(rutaAhora.kilometros)}</p>
+                </div>
+                <div class="rounded-xl bg-concreto px-3 py-2">
+                  <p class="text-xs font-semibold">Sin el incidente</p>
+                  <p class="cifra text-lg leading-tight font-extrabold">{rutaSin?.encontrada ? duracion(rutaSin.minutos) : "–"}</p>
+                  <p class="cifra text-xs font-semibold">{rutaSin?.encontrada ? km(rutaSin.kilometros) : ""}</p>
+                </div>
+              </div>
+              {#if !mismaRuta && rutaSin?.encontrada}
+                <Aviso>Rodea el incidente: {duracion(Math.max(rutaAhora.minutos - rutaSin.minutos, 0))} más y {km(Math.max(rutaAhora.kilometros - rutaSin.kilometros, 0))} más.</Aviso>
+              {:else if pasaPorElPunto}
+                <Aviso>La ruta sigue pasando por {nombreDe(mapaRed, incidente.idPunto)}: este incidente no cierra el paso.</Aviso>
+              {:else if !pasabaPorElPunto}
+                <Aviso tono="azul">Esta ruta no pasa por {nombreDe(mapaRed, incidente.idPunto)}. Prueba con otra salida o llegada.</Aviso>
+              {/if}
+              {#each rutaAhora.avisos as a, i (i)}<p class="text-xs font-semibold">{a}</p>{/each}
+              {#if exploracionP}
+                <button type="button" class="flex items-center gap-1.5 text-sm font-bold text-senal-600 hover:underline" onclick={() => ((vista = "prueba"), reproductor.reiniciar())}>
+                  <RotateCcw class="h-4 w-4" />Ver la búsqueda otra vez
+                </button>
+              {/if}
+            {/if}
+          </div>
+        {/if}
+      </section>
+
+      <section class="mt-4 rounded-xl border-2 border-senal-500 p-4" aria-labelledby="afectados">
         <h2 id="afectados" class="flex items-center gap-2 text-lg font-extrabold"><PackageSearch class="h-5 w-5 text-senal-600" />¿A quién afecta?</h2>
         <p class="mt-1 text-sm font-semibold">Revisa qué envíos en camino pasan por aquí y cuánto tardan de más si lo rodean.</p>
         <Button class="mt-3 w-full gap-2" onclick={buscarAfectados} disabled={buscandoAfectados}><Truck class="h-4 w-4" />{buscandoAfectados ? "Revisando…" : "Revisar envíos"}</Button>
@@ -186,7 +321,7 @@
               {#each afectados.afectados as e, i (e.idEnvio)}
                 <button
                   type="button"
-                  onclick={() => (seleccionado = i)}
+                  onclick={() => ((seleccionado = i), (vista = "envio"))}
                   aria-pressed={seleccionado === i}
                   class="flex w-full items-center gap-3 rounded-xl border-2 p-3 text-left {seleccionado === i ? 'border-senal-500 bg-senal-50' : 'border-black/10'}"
                 >

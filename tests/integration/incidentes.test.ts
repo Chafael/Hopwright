@@ -90,6 +90,11 @@ describe("reportar y cerrar un incidente", () => {
     // Con la caseta bloqueada, la ruta rodea por Chiapa de Corzo, Acala y Chiapilla
     expect(await minutosTuxtlaSanCristobal()).toBe(176);
 
+    // La misma ruta "como si no existiera el incidente", que la pantalla del incidente usa para comparar
+    const sinIncidente = await app.inject({ method: "GET", url: `/rutas?origen=${TUXTLA}&destino=${SAN_CRISTOBAL}&ignorarIncidente=${incidente.idIncidente}` });
+    expect(sinIncidente.statusCode).toBe(200);
+    expect(sinIncidente.json().minutos).toBe(73);
+
     const cierre = await app.inject({ method: "PATCH", url: `/incidentes/${incidente.idIncidente}/cerrar`, headers: conAdmin(app), payload: { motivoCierre: "Se retiraron los manifestantes" } });
     expect(cierre.statusCode).toBe(200);
     expect(cierre.json().incidente.activo).toBe(false);
